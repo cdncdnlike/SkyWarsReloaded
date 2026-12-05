@@ -14,11 +14,15 @@ import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scoreboard.Objective;
+import org.bukkit.scoreboard.Scoreboard;
 import org.bukkit.scoreboard.Team;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -201,7 +205,17 @@ public class PlayerStat {
     }
 
     private static String getScoreboardLine(String line, Player player, String identifier) {
+        String currentDate = new SimpleDateFormat("yy/MM/dd", Locale.ROOT).format(new Date());
         PlayerStat ps = PlayerStat.getPlayerStats(player);
+        GameMap gMap = MatchManager.get().getPlayerMap(player);
+        if (ps == null) {
+            String killKing = gMap == null ? "???" : gMap.getKillKingName();
+            int kingKills = gMap == null ? 0 : gMap.getKillKingKills();
+            return line.replace("{date}", currentDate)
+                    .replace("{killking}", killKing)
+                    .replace("{kingkills}", kingKills > 0 ? Integer.toString(kingKills) : "?")
+                    .replace("{selectkit}", getSelectedKitName(gMap, player));
+        }
         String killdeath;
         String winloss;
         if (ps != null) {
@@ -216,7 +230,6 @@ public class PlayerStat {
                 killdeath = String.format("%1$,.2f", ((double) ((double) ps.getKills() / (double) ps.getDeaths())));
             }
 
-            GameMap gMap = MatchManager.get().getPlayerMap(player);
             if (identifier.equals("lobbyboard") || gMap == null) {
                 return line
                         .replace("{wins}", Integer.toString(ps.getWins()))
@@ -227,7 +240,11 @@ public class PlayerStat {
                         .replace("{killdeath}", killdeath)
                         .replace("{winloss}", winloss)
                         .replace("{balance}", "" + getBalance(player))
-                        .replace("{level}", Integer.toString(Util.get().getPlayerLevel(player)));
+                        .replace("{level}", Integer.toString(Util.get().getPlayerLevel(player)))
+                        .replace("{date}", currentDate)
+                        .replace("{killking}", gMap == null ? "???" : gMap.getKillKingName())
+                        .replace("{kingkills}", gMap != null && gMap.getKillKingKills() > 0 ? Integer.toString(gMap.getKillKingKills()) : "?")
+                        .replace("{selectkit}", getSelectedKitName(gMap, player));
             }
             else {
                 int currentPlayers;
@@ -268,10 +285,20 @@ public class PlayerStat {
                         .replace("{timevote}", ChatColor.stripColor(gMap.getCurrentTime()))
                         .replace("{healthvote}", ChatColor.stripColor(gMap.getCurrentHealth()))
                         .replace("{weathervote}", ChatColor.stripColor(gMap.getCurrentWeather()))
-                        .replace("{modifiervote}", ChatColor.stripColor(gMap.getCurrentModifier()));
+                        .replace("{modifiervote}", ChatColor.stripColor(gMap.getCurrentModifier()))
+                        .replace("{date}", currentDate)
+                        .replace("{killking}", gMap.getKillKingName())
+                        .replace("{kingkills}", gMap.getKillKingKills() > 0 ? Integer.toString(gMap.getKillKingKills()) : "?")
+                        .replace("{selectkit}", getSelectedKitName(gMap, player));
             }
         }
         return "";
+    }
+
+    private static String getSelectedKitName(GameMap gameMap, Player player) {
+        if (gameMap == null) return "无";
+        com.walrusone.skywarsreloaded.menus.gameoptions.objects.GameKit kit = gameMap.getSelectedKit(player);
+        return kit == null ? "无" : kit.getColorName();
     }
 
     private static String getWinnerName(GameMap gMap, int i) {
@@ -307,6 +334,11 @@ public class PlayerStat {
             }
         }
         scoreboards.remove(player);
+    }
+
+    public static Scoreboard getScoreboard(Player player) {
+        SkywarsBoard scoreboard = scoreboards.get(player);
+        return scoreboard == null ? null : scoreboard.board;
     }
 
     private static SkywarsBoard getPlayerScoreboard(Player player) {

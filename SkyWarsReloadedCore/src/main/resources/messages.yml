@@ -314,6 +314,7 @@ titles:
   start-subtitle: '&bFight for your victory!'
   endgame-title-won: '&a&lVICTORY'
   endgame-subtitle-won: '&bYou won the game!'
+  spectating-title: '&c你现在是观战者!\n&7可以用 &f/hub&7 退出观察者模式并返回大厅'
 items:
   click-to-open: '&7Right click to open'
   lclick-to-open: '&7Left click to open'

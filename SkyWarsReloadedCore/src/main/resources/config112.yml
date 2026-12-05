@@ -155,6 +155,8 @@ game:
   kitVotingEnabled: false
   # Whether you want players to be put in spectator mode when they die, or to just join a game as spectator
   spectateEnabled: true
+  # Keep eliminated players at their death position instead of the arena spectator spawn.
+  spectateAtDeathLocation: false
   # Maximum amount of blocks measured from the center (x=0,z=0) in which the player searches for spawns, chests etc.
   # All chests beyond this amount of blocks from the center will not be filled, and players cannot go beyond these blocks
   maxMapSize: 400

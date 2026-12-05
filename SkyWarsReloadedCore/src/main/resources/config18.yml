@@ -54,6 +54,8 @@ game:
   resetTimerOnJoin: false
   kitVotingEnabled: false
   spectateEnabled: true
+  # Keep eliminated players at their death position instead of the arena spectator spawn.
+  spectateAtDeathLocation: false
   maxMapSize: 400
   tauntsEnabled: true
   modifierLevel:

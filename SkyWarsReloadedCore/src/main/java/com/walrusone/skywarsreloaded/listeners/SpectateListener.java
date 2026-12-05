@@ -80,7 +80,10 @@ public class SpectateListener implements org.bukkit.event.Listener {
             return;
         }
         int slot = e.getSlot();
+        if (gameMap.getMatchState() == com.walrusone.skywarsreloaded.enums.MatchState.ENDING) return;
         if (slot == 8) {
+            e.setCancelled(true);
+            if (e.getClick() != org.bukkit.event.inventory.ClickType.RIGHT) return;
             player.closeInventory();
             SkyWarsReloaded.get().getPlayerManager().removePlayer(
                     player, PlayerRemoveReason.PLAYER_QUIT_GAME, null, false);

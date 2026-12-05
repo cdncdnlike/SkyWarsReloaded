@@ -239,6 +239,7 @@ public class Config {
     private String confirmSelection;
     private String errorSound;
     private boolean spectateEnabled;
+    private boolean spectateAtDeathLocation;
     private boolean disableCommands;
     private List<String> enabledCommands;
     private boolean disableCommandsSpectate;
@@ -270,7 +271,6 @@ public class Config {
     private boolean usePartyAndFriends = false;
     private boolean useTeamChat = true;
     private String timeFormat = "mm:ss";
-    private boolean checkForBetaVersion = true;
     private boolean displayTimerOnLevelbar = true;
     private String teamJoinSound;
 
@@ -282,8 +282,6 @@ public class Config {
         if (!loading) {
             loading = true;
             debug = SkyWarsReloaded.get().getConfig().getBoolean("debugMode");
-
-            checkForBetaVersion = SkyWarsReloaded.get().getConfig().getBoolean("updater.checkForBetaVersions");
 
             gameServers = SkyWarsReloaded.get().getConfig().getStringList("gameServers");
 
@@ -348,6 +346,7 @@ public class Config {
             titlesEnabled =         SkyWarsReloaded.get().getConfig().getBoolean("titles.enabled");
             kitVotingEnabled =      SkyWarsReloaded.get().getConfig().getBoolean("game.kitVotingEnabled");
             spectateEnabled =       SkyWarsReloaded.get().getConfig().getBoolean("game.spectateEnabled");
+            spectateAtDeathLocation = SkyWarsReloaded.get().getConfig().getBoolean("game.spectateAtDeathLocation", false);
             maxMapSize =            SkyWarsReloaded.get().getConfig().getInt("game.maxMapSize");
             pressurePlate =         SkyWarsReloaded.get().getConfig().getBoolean("enablePressurePlateJoin");
             teleportOnJoin =        SkyWarsReloaded.get().getConfig().getBoolean("teleportToSpawnOnJoin");
@@ -563,8 +562,6 @@ public class Config {
         SkyWarsReloaded.get().getConfig().set("gameServers", gameServers);
         SkyWarsReloaded.get().getConfig().set("isLobbyServer", isLobbyServer);
 
-        SkyWarsReloaded.get().getConfig().set("updater.checkForBetaVersions", checkForBetaVersion);
-
         if (spawn != null) {
             SkyWarsReloaded.get().getConfig().set("spawn", Util.get().locationToString(spawn));
         }
@@ -626,6 +623,7 @@ public class Config {
         SkyWarsReloaded.get().getConfig().set("fireworks.per5Ticks", fireworksPer5Tick);
         SkyWarsReloaded.get().getConfig().set("fireworks.enabled", fireworksEnabled);
         SkyWarsReloaded.get().getConfig().set("game.spectateEnabled", spectateEnabled);
+        SkyWarsReloaded.get().getConfig().set("game.spectateAtDeathLocation", spectateAtDeathLocation);
         SkyWarsReloaded.get().getConfig().set("game.maxMapSize", maxMapSize);
         SkyWarsReloaded.get().getConfig().set("game.tauntsEnabled", tauntsEnabled);
         SkyWarsReloaded.get().getConfig().set("enablePressurePlateJoin", pressurePlate);
@@ -809,6 +807,10 @@ public class Config {
 
     public boolean spectateEnable() {
         return spectateEnabled;
+    }
+
+    public boolean spectateAtDeathLocation() {
+        return spectateAtDeathLocation;
     }
 
     public boolean debugEnabled() {
@@ -1383,7 +1385,6 @@ public class Config {
     public boolean isUseTeamChat() { return useTeamChat; }
     public String getTimeFormat() { return timeFormat; }
 
-    public boolean isCheckForBetaVersion() { return checkForBetaVersion; }
     public boolean isDisplayPlayerExeperience() {
         return displayPlayerExeperience;
     }

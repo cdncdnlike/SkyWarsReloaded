@@ -719,6 +719,14 @@ public class MatchManager {
 
         }
         if (gameMap.getMatchState() != MatchState.OFFLINE) {
+            int exitSlot = SkyWarsReloaded.getCfg().getExitPos();
+            if (exitSlot < 0 || exitSlot > 8 || exitSlot == 4) exitSlot = 8;
+            for (Player player : gameMap.getAllPlayers()) {
+                if (player == null || !player.isOnline()) continue;
+                player.getInventory().setItem(4, SkyWarsReloaded.getIM().getItem("playAgainItem"));
+                player.getInventory().setItem(exitSlot, SkyWarsReloaded.getIM().getItem("exitGameItem"));
+                player.updateInventory();
+            }
             gameMap.setMatchState(MatchState.ENDING);
             gameMap.getGameBoard().updateScoreboard();
             for (MatchEvent mEvent : gameMap.getEvents()) {

@@ -66,12 +66,7 @@ public class PlayerJoinListener implements Listener {
         pStats.updatePlayerIfInLobby(player);
 
         // Load player data
-        pStats.loadStats(() -> {
-            // Not allowed? Stop.
-            if (!postLoadStats(player)) return;
-            // Send updater message if the player was allowed to join
-            SkyWarsReloaded.get().getUpdater().handleJoiningPlayer(player);
-        });
+        pStats.loadStats(() -> postLoadStats(player));
     }
 
     /**

@@ -2184,6 +2184,28 @@ public class GameMap {
         playerKills.put(p, newKills);
     }
 
+    public Player getKillKing() {
+        Player killKing = null;
+        int highestKills = 0;
+        for (Map.Entry<Player, Integer> entry : playerKills.entrySet()) {
+            if (entry.getKey() != null && entry.getValue() != null && entry.getValue() > highestKills) {
+                killKing = entry.getKey();
+                highestKills = entry.getValue();
+            }
+        }
+        return killKing;
+    }
+
+    public String getKillKingName() {
+        Player killKing = getKillKing();
+        return killKing == null ? "???" : killKing.getName();
+    }
+
+    public int getKillKingKills() {
+        Player killKing = getKillKing();
+        return killKing == null ? 0 : getPlayerKills(killKing);
+    }
+
     public MatchEvent getNextEvent() {
         MatchEvent latest = null;
         int earliestStartTime = Integer.MAX_VALUE;

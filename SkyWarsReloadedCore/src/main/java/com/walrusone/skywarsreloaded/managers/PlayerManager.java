@@ -22,7 +22,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.jetbrains.annotations.Nullable;
@@ -275,6 +274,8 @@ public class PlayerManager {
         if (gameMap == null) {
             return true;
         }
+        // Keep the death location before removing the player from the arena.
+        final Location deathLocation = playerRemoved.getLocation().clone();
         // Return data
         boolean shouldSendToLobby = true;
         // General vars
@@ -324,7 +325,11 @@ public class PlayerManager {
         // ---------------- GAME MAP UPDATES -----------------
         gameMap.removePlayer(pUuid);
         if (SkyWarsReloaded.getCfg().spectateEnable() && removeReason.equals(PlayerRemoveReason.DEATH)) {
-            this.addSpectator(gameMap, playerRemoved);
+            if (SkyWarsReloaded.getCfg().spectateAtDeathLocation()) {
+                this.addSpectator(gameMap, playerRemoved, deathLocation, true);
+            } else {
+                this.addSpectator(gameMap, playerRemoved, null, true);
+            }
             shouldSendToLobby = false;
         }
         // Remove dead / quit player from other spectator inventories
@@ -388,18 +393,31 @@ public class PlayerManager {
     }
 
     public void addSpectator(final GameMap gameMap, final Player player) {
+        addSpectator(gameMap, player, null, false);
+    }
+
+    public void addSpectator(final GameMap gameMap, final Player player, @Nullable Location preferredLocation) {
+        addSpectator(gameMap, player, preferredLocation, false);
+    }
+
+    private void addSpectator(final GameMap gameMap, final Player player, @Nullable Location preferredLocation, boolean showDeathTitle) {
         if (player != null) {
             World world = gameMap.getCurrentWorld();
             if (world != null) {
-                CoordLoc ss = gameMap.getSpectateSpawn();
-                Location spectateSpawn = new Location(world, ss.getX(), ss.getY(), ss.getZ());
-                // Sanity check for spec spawn
-                if (spectateSpawn == null) {
-                    SkyWarsReloaded.get().getLogger().severe(
-                            "The spectator spawn was not set in the map " + gameMap.getName() +
-                                    "! Players will not be teleported correctly.");
-                } else {
-                    player.teleport(spectateSpawn, PlayerTeleportEvent.TeleportCause.END_PORTAL);
+                Location spectateLocation = preferredLocation;
+                if (spectateLocation == null || spectateLocation.getWorld() == null
+                        || !world.equals(spectateLocation.getWorld())) {
+                    CoordLoc ss = gameMap.getSpectateSpawn();
+                    if (ss == null) {
+                        SkyWarsReloaded.get().getLogger().severe(
+                                "The spectator spawn was not set in the map " + gameMap.getName() +
+                                        "! Players will not be teleported correctly.");
+                    } else {
+                        spectateLocation = new Location(world, ss.getX(), ss.getY(), ss.getZ());
+                    }
+                }
+                if (spectateLocation != null) {
+                    player.teleport(spectateLocation, PlayerTeleportEvent.TeleportCause.END_PORTAL);
                 }
             } else {
                 this.swr.getLogger().severe("Attempted to add spectator to a game with an un-loaded world! (PlayerManager::addSpectator)");
@@ -415,22 +433,21 @@ public class PlayerManager {
             // Armor was individually set, moved to null array because it's more concise
             player.getInventory().setArmorContents(new ItemStack[]{null, null, null, null});
             player.setGameMode(GameMode.SPECTATOR);
+            if (showDeathTitle && SkyWarsReloaded.getMessaging().getFile().contains("titles.spectating-title")) {
+                String[] titleLines = new Messaging.MessageFormatter().format("titles.spectating-title")
+                        .replace("\\n", "\n").split("\n", -1);
+                String title = titleLines.length > 0 ? titleLines[0] : "";
+                String subtitle = titleLines.length > 1 ? titleLines[1] : "";
+                Util.get().sendTitle(player, 10, 70, 20, title, subtitle);
+            }
             gameMap.getGameBoard().updateScoreboard(player);
 
             PlayerManager.this.prepareSpectateInv(player, gameMap);
 
-            // Make exit item
+            // Keep the same leave item and display name for spectators and players in the lobby.
             ItemStack exitItem = SkyWarsReloaded.getIM().getItem("exitGameItem");
-            // Fallback
-            if (exitItem == null) exitItem = new ItemStack(Material.IRON_DOOR, 1);
-            ItemMeta exit = exitItem.getItemMeta();
-            exit.setDisplayName(new Messaging.MessageFormatter().format("spectate.exititemname"));
-            List<String> lore = new ArrayList<>();
-            lore.add(new Messaging.MessageFormatter().format("spectate.exititemlore"));
-            exit.setLore(lore);
-            exitItem.setItemMeta(exit);
 
-            // GIve to player
+            // Give to player
             player.getInventory().setItem(8, exitItem);
 
             // Feedback
@@ -478,6 +495,10 @@ public class PlayerManager {
     }
 
     public void updateStatsForKiller(Player killer) {
+        int version = SkyWarsReloaded.getNMS().getVersion();
+        String dingSound = version < 9 ? "ARROW_HIT" : "ENTITY_ARROW_HIT_PLAYER";
+        Util.get().playSound(killer, killer.getLocation(), dingSound, 1.0F, 1.0F);
+
         PlayerStat killerData = PlayerStat.getPlayerStats(killer);
         int multiplier = Util.get().getMultiplier(killer);
         if (killerData != null) {

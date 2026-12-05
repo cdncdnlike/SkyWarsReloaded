@@ -8,6 +8,7 @@ import com.walrusone.skywarsreloaded.enums.MatchState;
 import com.walrusone.skywarsreloaded.enums.PlayerRemoveReason;
 import com.walrusone.skywarsreloaded.game.Crate;
 import com.walrusone.skywarsreloaded.game.GameMap;
+import com.walrusone.skywarsreloaded.game.PlayerData;
 import com.walrusone.skywarsreloaded.game.TeamCard;
 import com.walrusone.skywarsreloaded.managers.MatchManager;
 import com.walrusone.skywarsreloaded.menus.gameoptions.KitSelectionMenu;
@@ -48,15 +49,19 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import java.io.File;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
 
 public class PlayerInteractListener implements Listener {
 
 
     Object navigationWand = "";
     Object wandItem = "";
+    private final Set<UUID> pendingEndActions = new HashSet<>();
 
     private static final String legacyWEItemsErrorMessage = "An error occurred while detecting player interaction! " +
             "You are using an legacy item ID in the WorldEdit configuration on a non-legacy server (1.13+)! " +
@@ -257,6 +262,18 @@ public class PlayerInteractListener implements Listener {
                 }
             }
         } else {
+            if (gameMap.getMatchState() == MatchState.ENDING) {
+                event.setCancelled(true);
+                ItemStack clickedItem = event.getItem();
+                if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+                    if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("playAgainItem"))) {
+                        handleEndingItemClick(player, true);
+                    } else if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("exitGameItem"))) {
+                        handleEndingItemClick(player, false);
+                    }
+                }
+                return;
+            }
             if (gameMap.getMatchState() == MatchState.WAITINGSTART || gameMap.getMatchState().equals(MatchState.WAITINGLOBBY)) {
                 if (SkyWarsReloaded.getCfg().debugEnabled())
                     SkyWarsReloaded.get().getLogger().info("PlayerInteractEvent::onClick isWaiting true");
@@ -307,7 +324,8 @@ public class PlayerInteractListener implements Listener {
                         }
                         // TODO ADD TEAM SELECTION MENU + ADD SOUND
                         return;
-                    } else if (event.getItem().isSimilar(SkyWarsReloaded.getIM().getItem("exitGameItem"))) {
+                    } else if ((event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK)
+                            && event.getItem().isSimilar(SkyWarsReloaded.getIM().getItem("exitGameItem"))) {
                         if (SkyWarsReloaded.getCfg().debugEnabled())
                             SkyWarsReloaded.get().getLogger().info("PlayerInteractEvent::onClick exitGameItem");
                         new BukkitRunnable() {
@@ -345,10 +363,38 @@ public class PlayerInteractListener implements Listener {
                     }
                 }
             }
-            if (gameMap.getMatchState() == MatchState.ENDING) {
-                event.setCancelled(true);
-            }
         }
+    }
+
+    private void handleEndingItemClick(final Player player, final boolean playAgain) {
+        final UUID uuid = player.getUniqueId();
+        if (!pendingEndActions.add(uuid)) return;
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                try {
+                    if (!player.isOnline()) return;
+                    PlayerData playerData = PlayerData.getPlayerData(uuid);
+                    if (playAgain) {
+                        SkyWarsReloaded.get().getPlayerManager().removePlayer(
+                                player, PlayerRemoveReason.PLAYER_QUIT_GAME, null, false, false);
+                        if (MatchManager.get().joinGame(player, GameType.ALL) == null) {
+                            if (playerData != null) {
+                                playerData.sendToLobbyNow();
+                            } else if (SkyWarsReloaded.getCfg().getSpawn() != null) {
+                                player.teleport(SkyWarsReloaded.getCfg().getSpawn());
+                            }
+                            player.sendMessage(new Messaging.MessageFormatter().format("error.could-not-join"));
+                        }
+                    } else {
+                        SkyWarsReloaded.get().getPlayerManager().removePlayer(
+                                player, PlayerRemoveReason.PLAYER_QUIT_GAME, null, true);
+                    }
+                } finally {
+                    pendingEndActions.remove(uuid);
+                }
+            }
+        }.runTaskLater(SkyWarsReloaded.get(), 1L);
     }
 
     @EventHandler
@@ -400,7 +446,20 @@ public class PlayerInteractListener implements Listener {
                     event.setCancelled(true);
                 }
             } else {
-                if (gMap.getMatchState().equals(MatchState.WAITINGSTART) || gMap.getMatchState().equals(MatchState.ENDING) || gMap.getMatchState().equals(MatchState.WAITINGLOBBY)) {
+                if (gMap.getMatchState() == MatchState.ENDING) {
+                    event.setCancelled(true);
+                    ItemStack clickedItem = event.getCurrentItem();
+                    Player player = (Player) event.getWhoClicked();
+                    if (event.getClick() == ClickType.RIGHT) {
+                        if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("playAgainItem"))) {
+                            handleEndingItemClick(player, true);
+                        } else if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("exitGameItem"))) {
+                            handleEndingItemClick(player, false);
+                        }
+                    }
+                    return;
+                }
+                if (gMap.getMatchState().equals(MatchState.WAITINGSTART) || gMap.getMatchState().equals(MatchState.WAITINGLOBBY)) {
                     event.setCancelled(true);
                 }
             }

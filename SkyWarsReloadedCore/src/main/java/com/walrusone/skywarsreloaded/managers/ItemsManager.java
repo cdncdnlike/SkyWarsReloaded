@@ -3,8 +3,10 @@ package com.walrusone.skywarsreloaded.managers;
 import com.google.common.collect.Lists;
 import com.walrusone.skywarsreloaded.SkyWarsReloaded;
 import com.walrusone.skywarsreloaded.utilities.Messaging;
+import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -116,9 +118,18 @@ public class ItemsManager {
         addItem("nextPageItem", lore, "items.next-page-item");
         addItem("prevPageItem", lore, "items.prev-page-item");
 
-        lore.clear();
-        lore.add(new Messaging.MessageFormatter().format("items.click-to-exit"));
-        addItem("exitGameItem", lore, "items.exit-door-item");
+        addFixedItem("exitGameItem", Material.SLIME_BALL, "&a返回大厅&7（点击使用）");
+        addFixedItem("playAgainItem", Material.EMERALD, "&b再来一局&7（点击使用）");
+    }
+
+    private void addFixedItem(String key, Material material, String displayName) {
+        ItemStack item = new ItemStack(material, 1);
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', displayName));
+            item.setItemMeta(meta);
+        }
+        gameItems.put(key, item);
     }
 
     private void getChestVoteItems() {
