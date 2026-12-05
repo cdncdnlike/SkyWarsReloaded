@@ -78,7 +78,7 @@ public class PlayerJoinListener implements Listener {
         // After stats are done loading, move to a game if in bungeecord mode
         if (!SkyWarsReloaded.getCfg().bungeeMode()) return true;
 
-        if (player == null) return false;
+        if (player == null || !player.isOnline()) return false;
         if (SkyWarsReloaded.getCfg().isLobbyServer()) return true;
 
         Bukkit.getLogger().log(Level.WARNING, "Trying to let " + player.getName() + " join a game");

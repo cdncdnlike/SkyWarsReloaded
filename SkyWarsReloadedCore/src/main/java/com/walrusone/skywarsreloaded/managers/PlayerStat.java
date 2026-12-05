@@ -78,8 +78,15 @@ public class PlayerStat {
 
     public void loadStats(Runnable postLoadStatsTask) {
         DataStorage.get().loadStats(this, () -> {
-            this.setInitialized(true);
-            if (postLoadStatsTask != null) postLoadStatsTask.run();
+            Runnable finishLoading = () -> {
+                this.setInitialized(true);
+                if (postLoadStatsTask != null) postLoadStatsTask.run();
+            };
+            if (Bukkit.isPrimaryThread()) {
+                finishLoading.run();
+            } else if (SkyWarsReloaded.get().isEnabled()) {
+                Bukkit.getScheduler().runTask(SkyWarsReloaded.get(), finishLoading);
+            }
         });
     }
 

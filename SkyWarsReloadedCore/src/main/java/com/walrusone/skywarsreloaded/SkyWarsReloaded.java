@@ -337,8 +337,7 @@ public class SkyWarsReloaded extends JavaPlugin implements PluginMessageListener
 
         // Plugin messaging channels
         if (getCfg().bungeeMode()) {
-            this.getServer().getMessenger().registerOutgoingPluginChannel(this, "BungeeCord");
-            this.getServer().getMessenger().registerIncomingPluginChannel(this, "BungeeCord", this);
+            registerBungeeChannels();
             Bukkit.getPluginManager().registerEvents(new PingListener(), this);
         }
         if (getCfg().bungeeMode() && getCfg().isLobbyServer()) {
@@ -480,6 +479,9 @@ public class SkyWarsReloaded extends JavaPlugin implements PluginMessageListener
         messaging = new Messaging(this);
         reloadConfig();
         config.load();
+        if (config.bungeeMode()) {
+            registerBungeeChannels();
+        }
         cm = new ChestManager();
         im = new ItemsManager();
         pom = new PlayerOptionsManager();
@@ -688,13 +690,28 @@ public class SkyWarsReloaded extends JavaPlugin implements PluginMessageListener
         }
     }
 
+    private void registerBungeeChannels() {
+        org.bukkit.plugin.messaging.Messenger messenger = getServer().getMessenger();
+        if (!messenger.isOutgoingChannelRegistered(this, "BungeeCord")) {
+            messenger.registerOutgoingPluginChannel(this, "BungeeCord");
+        }
+        if (getCfg().bungeeMode() && !messenger.isIncomingChannelRegistered(this, "BungeeCord")) {
+            messenger.registerIncomingPluginChannel(this, "BungeeCord", this);
+        }
+    }
+
     public void sendBungeeMsg(Player player, String subchannel, String message) {
         ByteArrayDataOutput out = ByteStreams.newDataOutput();
         out.writeUTF(subchannel);
         if (!message.equalsIgnoreCase("none")) {
             out.writeUTF(message);
         }
-        player.sendPluginMessage(this, "BungeeCord", out.toByteArray());
+        try {
+            registerBungeeChannels();
+            player.sendPluginMessage(this, "BungeeCord", out.toByteArray());
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            getLogger().warning("Unable to send BungeeCord message: " + ex.getMessage());
+        }
     }
 
     public void sendSWRMessage(Player player, String server, ArrayList<String> messages) {
@@ -715,7 +732,12 @@ public class SkyWarsReloaded extends JavaPlugin implements PluginMessageListener
 
         out.writeShort(msgbytes.toByteArray().length);
         out.write(msgbytes.toByteArray());
-        player.sendPluginMessage(this, "BungeeCord", out.toByteArray());
+        try {
+            registerBungeeChannels();
+            player.sendPluginMessage(this, "BungeeCord", out.toByteArray());
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            getLogger().warning("Unable to send BungeeCord message: " + ex.getMessage());
+        }
     }
 
 
