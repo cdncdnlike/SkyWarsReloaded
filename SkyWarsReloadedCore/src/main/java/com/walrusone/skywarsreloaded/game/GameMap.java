@@ -463,6 +463,9 @@ public class GameMap {
             Bukkit.getLogger().info("#addPlayers: result = " + result);
         }
         this.update();
+        if (result) {
+            gameboard.updateScoreboard();
+        }
         return result;
     }
 

@@ -25,6 +25,21 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
     public PlayerDeathListener() {
     }
 
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
+    public void rescueFromVoidWithTotem(EntityDamageEvent e) {
+        if (e.isCancelled() || e.getCause() != EntityDamageEvent.DamageCause.VOID
+                || !(e.getEntity() instanceof Player)) return;
+
+        Player player = (Player) e.getEntity();
+        GameMap gameMap = MatchManager.get().getPlayerMap(player);
+        if (gameMap == null || !consumeInventoryTotem(player)) return;
+
+        e.setCancelled(true);
+        activateTotemEffect(player);
+        teleportToSpectateSpawn(gameMap, player);
+        gameMap.getGameBoard().updateScoreboard();
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onDeathByDamageEvent(EntityDamageEvent e) {
         // Sanity checks
@@ -200,4 +215,66 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
             com.walrusone.skywarsreloaded.managers.PlayerStat.updatePlayer(a1.getPlayer().getUniqueId().toString());
         }
     }
+
+    private boolean consumeInventoryTotem(Player player) {
+        ItemStack[] contents = player.getInventory().getContents();
+        for (int i = 0; i < contents.length; i++) {
+            ItemStack item = contents[i];
+            if (isTotem(item)) {
+                consumeItem(contents, i, item);
+                player.getInventory().setContents(contents);
+                return true;
+            }
+        }
+
+        // getContents() does not include the off-hand slot on all Bukkit versions.
+        ItemStack offHand = player.getInventory().getItemInOffHand();
+        if (isTotem(offHand)) {
+            consumeItem(null, -1, offHand);
+            player.getInventory().setItemInOffHand(offHand);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean isTotem(ItemStack item) {
+        if (item == null || item.getType() == Material.AIR) return false;
+        String name = item.getType().name();
+        return "TOTEM".equals(name) || "TOTEM_OF_UNDYING".equals(name);
+    }
+
+    private void consumeItem(ItemStack[] contents, int slot, ItemStack item) {
+        if (item.getAmount() <= 1) {
+            if (contents != null) contents[slot] = new ItemStack(Material.AIR);
+            else item.setType(Material.AIR);
+        } else {
+            item.setAmount(item.getAmount() - 1);
+        }
+    }
+
+    private void activateTotemEffect(Player player) {
+        player.setHealth(Math.min(player.getMaxHealth(), 1.0D));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.REGENERATION, 20 * 45, 1, false, true));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 20 * 5, 1, false, true));
+        try {
+            EntityEffect effect = Enum.valueOf(EntityEffect.class, "TOTEM_RESURRECT");
+            player.playEffect(effect);
+        } catch (Throwable ignored) {
+            // Older server versions do not expose the totem visual effect.
+        }
+    }
+
+
+    private void teleportToSpectateSpawn(GameMap gameMap, Player player) {
+        CoordLoc spec = gameMap.getSpectateSpawn();
+        if (spec == null || gameMap.getCurrentWorld() == null) {
+            SkyWarsReloaded.get().getLogger().warning(
+                    "Cannot teleport " + player.getName() + " after void totem rescue: spectator spawn is not set for " + gameMap.getName());
+            return;
+        }
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setFallDistance(0.0F);
+        player.teleport(new Location(gameMap.getCurrentWorld(), spec.getX(), spec.getY(), spec.getZ()));
+    }
+
 }

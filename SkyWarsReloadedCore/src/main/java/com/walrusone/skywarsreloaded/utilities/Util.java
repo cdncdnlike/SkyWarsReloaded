@@ -586,11 +586,7 @@ public class Util {
         }
 
         if (returnFormat.equals("simplified")) {
-            if (mins > 0) {
-                return mins + ":" + (secs < 10 ? "0" + secs : secs);
-            } else {
-                return secs + "";
-            }
+            return mins + ":" + (secs < 10 ? "0" + secs : secs);
         }
         if (returnFormat.equals("simplified-zeros")) {
             if (mins > 0) {

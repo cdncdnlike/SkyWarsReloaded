@@ -218,7 +218,27 @@ public class PlayerStat {
         if (ps == null) {
             String killKing = gMap == null ? "???" : gMap.getKillKingName();
             int kingKills = gMap == null ? 0 : gMap.getKillKingKills();
-            return line.replace("{date}", currentDate)
+            String mapName = gMap == null ? "" : gMap.getDisplayName();
+            String players = gMap == null ? "0" : Integer.toString(gMap.getAllPlayers().size());
+            String maxPlayers = gMap == null ? "0" : Integer.toString(gMap.getMaxPlayers());
+            String time = gMap == null ? "0:00" : Util.get().getFormattedTime(gMap.getTimer());
+            return line.replace("{wins}", "0")
+                    .replace("{losses}", "0")
+                    .replace("{kills}", gMap == null ? "0" : Integer.toString(gMap.getPlayerKills(player)))
+                    .replace("{deaths}", "0")
+                    .replace("{xp}", "0")
+                    .replace("{killdeath}", "0.00")
+                    .replace("{winloss}", "0.00")
+                    .replace("{balance}", "0")
+                    .replace("{level}", "0")
+                    .replace("{mapname}", mapName)
+                    .replace("{players}", players)
+                    .replace("{maxplayers}", maxPlayers)
+                    .replace("{aliveplayers}", players)
+                    .replace("{time}", time)
+                    .replace("{waitingtimer}", time)
+                    .replace("{restarttime}", gMap == null ? "0:00" : Util.get().getFormattedTime(gMap.getGameBoard().getRestartTimer()))
+                    .replace("{date}", currentDate)
                     .replace("{killking}", killKing)
                     .replace("{kingkills}", kingKills > 0 ? Integer.toString(kingKills) : "?")
                     .replace("{selectkit}", getSelectedKitName(gMap, player));

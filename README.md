@@ -1,5 +1,8 @@
 # SkyWarsReloaded
 
+## 仿我的世界中国版布吉岛服务器空岛战争插件
+以及对该插件的一些问题进行修补
+
 *Created by [Devmart](https://devmart.net).*
 
 The most popular Skywars plugin ever built for Spigot and Bukkit!

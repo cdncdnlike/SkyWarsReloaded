@@ -2,6 +2,7 @@ package com.walrusone.skywarsreloaded.game;
 
 import com.walrusone.skywarsreloaded.SkyWarsReloaded;
 import com.walrusone.skywarsreloaded.managers.PlayerStat;
+import com.walrusone.skywarsreloaded.managers.MatchManager;
 import com.walrusone.skywarsreloaded.utilities.Tagged;
 import com.walrusone.skywarsreloaded.utilities.Util;
 import org.bukkit.Bukkit;
@@ -159,8 +160,14 @@ public class PlayerData {
                         String uuid = player.getUniqueId().toString();
                         //SkyWarsReloaded.get().sendBungeeMsg(player, "Connect", SkyWarsReloaded.getCfg().getBungeeLobby());
                         // line above has been moved
-                        PlayerStat remove = PlayerStat.getPlayerStats(uuid);
-                        PlayerStat.getPlayers().remove(remove);
+                        Player current = Bukkit.getPlayer(UUID.fromString(uuid));
+                        // A player may click "play again" before this delayed cleanup runs.
+                        // Keep their loaded stats if they have already rejoined an arena.
+                        if (current != null && MatchManager.get().getPlayerMap(current) == null
+                                && MatchManager.get().getSpectatorMap(current) == null) {
+                            PlayerStat remove = PlayerStat.getPlayerStats(uuid);
+                            if (remove != null) PlayerStat.getPlayers().remove(remove);
+                        }
                     }
                 }.runTaskLater(SkyWarsReloaded.get(), 5);
             }

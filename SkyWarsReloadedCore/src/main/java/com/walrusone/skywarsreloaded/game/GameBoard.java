@@ -18,6 +18,7 @@ public class GameBoard {
     private GameMap gMap;
     private int restartTimer;
     private BukkitTask tabColorRefreshTask;
+    private BukkitTask restartTimerTask;
 
     GameBoard(GameMap gMap) {
         this.gMap = gMap;
@@ -89,20 +90,29 @@ public class GameBoard {
         if (enemies == null) enemies = scoreboard.registerNewTeam("swr_enemy");
         Team allies = scoreboard.getTeam("swr_ally");
         if (allies == null) allies = scoreboard.registerNewTeam("swr_ally");
+        Team self = scoreboard.getTeam("swr_self");
+        if (self == null) self = scoreboard.registerNewTeam("swr_self");
 
         enemies.setPrefix(ChatColor.RED.toString());
         allies.setPrefix(ChatColor.WHITE.toString());
+        self.setPrefix(ChatColor.GREEN.toString());
         setTeamColor(enemies, ChatColor.RED);
         setTeamColor(allies, ChatColor.WHITE);
+        setTeamColor(self, ChatColor.GREEN);
 
         Set<String> desiredEnemies = new HashSet<>();
         Set<String> desiredAllies = new HashSet<>();
+        Set<String> desiredSelf = new HashSet<>();
         boolean inCage = gMap.getMatchState() == MatchState.WAITINGSTART
                 || gMap.getMatchState() == MatchState.WAITINGLOBBY;
         PlayerCard viewerCard = gMap.getPlayerCard(viewer);
         for (Player target : gMap.getAllPlayers()) {
             if (target == null || !target.isOnline()) continue;
 
+            if (target.equals(viewer)) {
+                desiredSelf.add(target.getName());
+                continue;
+            }
             boolean enemy = false;
             if (!inCage && gMap.getMatchState() == MatchState.PLAYING) {
                 PlayerCard targetCard = gMap.getPlayerCard(target);
@@ -118,15 +128,25 @@ public class GameBoard {
         for (String entry : new HashSet<String>(allies.getEntries())) {
             if (!desiredAllies.contains(entry)) allies.removeEntry(entry);
         }
+        for (String entry : new HashSet<String>(self.getEntries())) {
+            if (!desiredSelf.contains(entry)) self.removeEntry(entry);
+        }
+        for (String entry : desiredSelf) {
+            enemies.removeEntry(entry);
+            allies.removeEntry(entry);
+            if (!self.getEntries().contains(entry)) self.addEntry(entry);
+        }
         for (String entry : desiredEnemies) {
             if (!enemies.getEntries().contains(entry)) {
                 allies.removeEntry(entry);
+                self.removeEntry(entry);
                 enemies.addEntry(entry);
             }
         }
         for (String entry : desiredAllies) {
             if (!allies.getEntries().contains(entry)) {
                 enemies.removeEntry(entry);
+                self.removeEntry(entry);
                 allies.addEntry(entry);
             }
         }
@@ -152,26 +172,42 @@ public class GameBoard {
 
 
     private void startRestartTimer() {
-        restartTimer = SkyWarsReloaded.getCfg().getTimeAfterMatch();
-        if (SkyWarsReloaded.get().isEnabled()) {
-            new BukkitRunnable() {
-                @Override
-                public void run() {
-                    restartTimer--;
-                    if (restartTimer == 0) {
-                        this.cancel();
-                    }
-                    updateScoreboard();
-                }
-            }.runTaskTimer(SkyWarsReloaded.get(), 0, 20);
+        if (restartTimerTask != null) return;
+        restartTimer = Math.max(0, SkyWarsReloaded.getCfg().getTimeAfterMatch());
+        if (restartTimer == 0 || !SkyWarsReloaded.get().isEnabled()) {
+            updateScoreboard();
+            return;
         }
+        restartTimerTask = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (gMap.getMatchState() != MatchState.ENDING || restartTimer <= 0) {
+                    restartTimer = Math.max(0, restartTimer);
+                    restartTimerTask = null;
+                    cancel();
+                    updateScoreboard();
+                    return;
+                }
+                restartTimer--;
+                updateScoreboard();
+                if (restartTimer <= 0) {
+                    restartTimer = 0;
+                    restartTimerTask = null;
+                    cancel();
+                }
+            }
+        }.runTaskTimer(SkyWarsReloaded.get(), 20L, 20L);
     }
 
     public int getRestartTimer() {
-        return restartTimer;
+        return Math.max(0, restartTimer);
     }
 
     public void setRestartTimer(int i) {
-        restartTimer = i;
+        if (i < 0 && restartTimerTask != null) {
+            restartTimerTask.cancel();
+            restartTimerTask = null;
+        }
+        restartTimer = Math.max(-1, i);
     }
 }

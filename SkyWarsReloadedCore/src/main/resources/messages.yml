@@ -188,6 +188,9 @@ game:
   vote-display: '&eVotes: {number}'
   win-actionbar: '&d⚔ &eWin: &b+{xp} XP &d⚔'
   kill-actionbar: '&d⚔ &eKill: &b+{xp} XP &d⚔'
+  bow-hit: '&f你对玩家 &a{player} &f造成了 &a{damage} &f点伤害 血量 &a{health}/{maxhealth} &f({distance}米)'
+  bow-hit-taken: '&f玩家 &a{player} &f对你造成了 &a{damage} &f点伤害 血量 &a{health}/{maxhealth} &f({distance}米)'
+  solo-no-cross-team: '&c&l⚠ &r&7单人模式&4禁止&7跨队联合!'
   death:
     quit-while-tagged: '&6{player}&e tried to run away but he was killed by &6{killer}'
     explosion: '&6{player}&e was blown to pieces'

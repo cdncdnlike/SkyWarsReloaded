@@ -13,6 +13,9 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.*;
 
+import java.text.DecimalFormat;
+import java.util.Locale;
+
 public class ArenaDamageListener implements org.bukkit.event.Listener {
 
 
@@ -105,6 +108,43 @@ public class ArenaDamageListener implements org.bukkit.event.Listener {
         if (playerData != null && victim != damager) {
             playerData.setTaggedBy(attacker);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void arrowHitDisplay(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player) || !(event.getDamager() instanceof Arrow)) return;
+
+        Arrow arrow = (Arrow) event.getDamager();
+        if (!(arrow.getShooter() instanceof Player)) return;
+
+        Player victim = (Player) event.getEntity();
+        Player attacker = (Player) arrow.getShooter();
+        if (attacker.equals(victim)) return;
+
+        GameMap gameMap = MatchManager.get().getPlayerMap(victim);
+        if (gameMap == null || gameMap.getMatchState() != MatchState.PLAYING) return;
+
+        DecimalFormat format = new DecimalFormat("0.##", java.text.DecimalFormatSymbols.getInstance(Locale.ROOT));
+        double damage = Math.max(0.0D, event.getFinalDamage());
+        double maxHealth = Math.max(0.0D, victim.getMaxHealth());
+        double health = Math.max(0.0D, victim.getHealth() - damage);
+        double distance = attacker.getLocation().distance(victim.getLocation());
+
+        new com.walrusone.skywarsreloaded.utilities.Messaging.MessageFormatter()
+                .setVariable("player", victim.getName())
+                .setVariable("damage", format.format(damage))
+                .setVariable("health", format.format(health))
+                .setVariable("maxhealth", format.format(maxHealth))
+                .setVariable("distance", format.format(distance))
+                .send(attacker, "game.bow-hit");
+
+        new com.walrusone.skywarsreloaded.utilities.Messaging.MessageFormatter()
+                .setVariable("player", attacker.getName())
+                .setVariable("damage", format.format(damage))
+                .setVariable("health", format.format(health))
+                .setVariable("maxhealth", format.format(maxHealth))
+                .setVariable("distance", format.format(distance))
+                .send(victim, "game.bow-hit-taken");
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

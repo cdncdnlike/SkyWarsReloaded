@@ -491,6 +491,9 @@ public class MatchManager {
             Util.get().logToFile(getDebugName(gameMap) + ChatColor.YELLOW + "Starting SkyWars Match");
         }
         for (Player player : gameMap.getAlivePlayers()) {
+            if (gameMap.getTeamSize() == 1) {
+                player.sendMessage(new Messaging.MessageFormatter().format("game.solo-no-cross-team"));
+            }
             player.closeInventory();
             player.getInventory().clear();
             player.setGameMode(GameMode.SURVIVAL);
