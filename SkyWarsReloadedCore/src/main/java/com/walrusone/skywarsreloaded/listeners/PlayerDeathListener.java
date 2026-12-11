@@ -13,6 +13,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -21,8 +22,39 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
 
+/** Handles deaths and custom void rescue logic.
+ * @author Codex
+ */
 public class PlayerDeathListener implements org.bukkit.event.Listener {
     public PlayerDeathListener() {
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void damageGoldenAxe(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player) || !(event.getEntity() instanceof org.bukkit.entity.LivingEntity)) return;
+        final Player attacker = (Player) event.getDamager();
+        final ItemStack held = attacker.getInventory().getItemInHand();
+        if (held == null || !isGoldenAxe(held) || held.getType().getMaxDurability() <= 0) return;
+        final short durabilityBefore = held.getDurability();
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                ItemStack current = attacker.getInventory().getItemInHand();
+                if (current == null || !isGoldenAxe(current) || current.getAmount() != held.getAmount()
+                        || current.getDurability() != durabilityBefore) return;
+                short next = (short) (durabilityBefore + 1);
+                if (next >= current.getType().getMaxDurability()) {
+                    attacker.getInventory().setItemInHand(new ItemStack(Material.AIR));
+                } else {
+                    current.setDurability(next);
+                }
+            }
+        }.runTask(SkyWarsReloaded.get());
+    }
+
+    private boolean isGoldenAxe(ItemStack item) {
+        String type = item.getType().name();
+        return "GOLD_AXE".equals(type) || "GOLDEN_AXE".equals(type);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
@@ -32,12 +64,8 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
 
         Player player = (Player) e.getEntity();
         GameMap gameMap = MatchManager.get().getPlayerMap(player);
-        if (gameMap == null || !consumeInventoryTotem(player)) return;
-
-        e.setCancelled(true);
-        activateTotemEffect(player);
-        teleportToSpectateSpawn(gameMap, player);
-        gameMap.getGameBoard().updateScoreboard();
+        if (gameMap == null) return;
+        tryVoidTotemRescue(gameMap, player, e);
     }
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -169,6 +197,9 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
                         if (player.getLastDamageCause() != null) {
                             damageCause = player.getLastDamageCause().getCause();
                         }
+                        if (tryVoidTotemRescue(gameMap, player, null)) {
+                            return;
+                        }
                         SkyWarsReloaded.get().getPlayerManager().removePlayer(
                                 player, PlayerRemoveReason.DEATH, damageCause, true);
                         // MatchManager.get().removeAlivePlayer(e.getPlayer(), damageCause, false, true);
@@ -214,6 +245,16 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
             a1.setRespawnLocation(SkyWarsReloaded.getCfg().getSpawn());
             com.walrusone.skywarsreloaded.managers.PlayerStat.updatePlayer(a1.getPlayer().getUniqueId().toString());
         }
+    }
+
+    private boolean tryVoidTotemRescue(GameMap gameMap, Player player, EntityDamageEvent event) {
+        if (event != null && event.isCancelled()) return false;
+        if (!consumeInventoryTotem(player)) return false;
+        if (event != null) event.setCancelled(true);
+        activateTotemEffect(player);
+        teleportToSpectateSpawn(gameMap, player);
+        gameMap.getGameBoard().updateScoreboard();
+        return true;
     }
 
     private boolean consumeInventoryTotem(Player player) {

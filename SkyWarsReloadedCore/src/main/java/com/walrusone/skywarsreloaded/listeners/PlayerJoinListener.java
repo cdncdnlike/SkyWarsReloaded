@@ -16,10 +16,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.scheduler.BukkitRunnable;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Level;
 
 public class PlayerJoinListener implements Listener {
 
+    private final Set<UUID> pendingBungeeJoins = new HashSet<>();
+    private static final int MAX_BUNGEE_JOIN_ATTEMPTS = 15;
 
     public PlayerJoinListener() {
     }
@@ -75,32 +80,50 @@ public class PlayerJoinListener implements Listener {
      * @return Whether the player was allowed to join
      */
     public boolean postLoadStats(Player player) {
-        // After stats are done loading, move to a game if in bungeecord mode
+        // After stats are done loading, move to a game in bungeecord mode.
         if (!SkyWarsReloaded.getCfg().bungeeMode()) return true;
-
         if (player == null || !player.isOnline()) return false;
         if (SkyWarsReloaded.getCfg().isLobbyServer()) return true;
 
-        Bukkit.getLogger().log(Level.WARNING, "Trying to let " + player.getName() + " join a game");
+        scheduleBungeeJoin(player);
+        return true;
+    }
 
-        boolean joined = MatchManager.get().joinGame(player, GameType.ALL) != null;
-        if (joined) return true;
+    private void scheduleBungeeJoin(final Player player) {
+        final UUID uuid = player.getUniqueId();
+        if (!pendingBungeeJoins.add(uuid)) return;
+        new BukkitRunnable() {
+            private int attempts;
 
-        Bukkit.getLogger().log(Level.WARNING, "Failed to put " + player.getName() + " in a game");
-        if (SkyWarsReloaded.getCfg().debugEnabled()) {
-            Util.get().logToFile(ChatColor.YELLOW + "Couldn't find an arena for player " + player.getName() + ". Sending the player back to the skywars lobby.");
-        }
+            @Override
+            public void run() {
+                if (!player.isOnline() || !SkyWarsReloaded.get().isEnabled()) {
+                    pendingBungeeJoins.remove(uuid);
+                    cancel();
+                    return;
+                }
+                attempts++;
+                Bukkit.getLogger().log(Level.WARNING, "Trying to let " + player.getName()
+                        + " join a game (attempt " + attempts + "/" + MAX_BUNGEE_JOIN_ATTEMPTS + ")");
+                if (MatchManager.get().joinGame(player, GameType.ALL) != null) {
+                    pendingBungeeJoins.remove(uuid);
+                    cancel();
+                    return;
+                }
+                if (attempts < MAX_BUNGEE_JOIN_ATTEMPTS) return;
 
-        if (player.hasPermission("sw.admin")) {
-            player.sendMessage(ChatColor.RED +
-                    "Skywars encountered an issue while joining this bungeecord mode server.\n" +
-                    "However, since you have the sw.admin permissions, you will not be kicked to the lobby.");
-        } else {
-            SkyWarsReloaded.get().sendBungeeMsg(player, "Connect", SkyWarsReloaded.getCfg().getBungeeLobby());
-            kickPlayerIfStillOnline(player, 20);
-        }
-
-        return false;
+                pendingBungeeJoins.remove(uuid);
+                cancel();
+                Bukkit.getLogger().log(Level.WARNING, "Failed to put " + player.getName() + " in a game after retries");
+                if (player.hasPermission("sw.admin")) {
+                    player.sendMessage(ChatColor.RED +
+                            "Skywars could not find an available arena on this bungeecord server.");
+                } else {
+                    SkyWarsReloaded.get().sendBungeeMsg(player, "Connect", SkyWarsReloaded.getCfg().getBungeeLobby());
+                    kickPlayerIfStillOnline(player, 20);
+                }
+            }
+        }.runTaskTimer(SkyWarsReloaded.get(), 0L, 20L);
     }
 
     // UTILS
