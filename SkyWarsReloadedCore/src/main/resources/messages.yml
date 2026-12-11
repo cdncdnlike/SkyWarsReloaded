@@ -389,6 +389,7 @@ stats:
   xp: '&9>> &cXP: &6{xp}'
   not-ready: '&cStill fetching player data...'
 scoreboards:
+  health-display: '&c❤'
   waitboard:
     lines:
       - '&e&lSKYWARS'
