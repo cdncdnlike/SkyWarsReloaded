@@ -47,8 +47,10 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.io.File;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +64,7 @@ public class PlayerInteractListener implements Listener {
     Object navigationWand = "";
     Object wandItem = "";
     private final Set<UUID> pendingEndActions = new HashSet<>();
+    private final Map<UUID, BukkitTask> pendingReplayTasks = new HashMap<>();
 
     private static final String legacyWEItemsErrorMessage = "An error occurred while detecting player interaction! " +
             "You are using an legacy item ID in the WorldEdit configuration on a non-legacy server (1.13+)! " +
@@ -111,7 +114,7 @@ public class PlayerInteractListener implements Listener {
         if (v != null && v.getTopInventory() != null && v.getTopInventory().getType() != InventoryType.CRAFTING) return;
 
         GameMap gameMap = MatchManager.get().getPlayerMap(player);
-        if (gameMap == null && isPlayAgainItem(event.getItem())) {
+        if (gameMap == null && isEndingItem(event.getItem())) {
             gameMap = MatchManager.get().getEliminatedMap(player);
         }
         if (gameMap == null) {
@@ -267,10 +270,10 @@ public class PlayerInteractListener implements Listener {
         } else {
             if (gameMap.getMatchState() == MatchState.PLAYING
                     && gameMap.isEliminatedPlayer(player.getUniqueId())
-                    && isPlayAgainItem(event.getItem())) {
+                    && isEndingItem(event.getItem())) {
                 event.setCancelled(true);
                 if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
-                    handleEndingItemClick(player, true);
+                    handleEndingItemClick(player, isPlayAgainItem(event.getItem()));
                 }
                 return;
             }
@@ -383,8 +386,46 @@ public class PlayerInteractListener implements Listener {
         return item != null && playAgain != null && item.isSimilar(playAgain);
     }
 
+    private boolean isExitItem(ItemStack item) {
+        ItemStack exit = SkyWarsReloaded.getIM().getItem("exitGameItem");
+        return item != null && exit != null && item.isSimilar(exit);
+    }
+
+    private boolean isEndingItem(ItemStack item) {
+        return isPlayAgainItem(item) || isExitItem(item);
+    }
+
+    private void toggleInventoryReplay(final Player player) {
+        final UUID uuid = player.getUniqueId();
+        if (pendingEndActions.contains(uuid)) return;
+        BukkitTask pending = pendingReplayTasks.remove(uuid);
+        if (pending != null) {
+            pending.cancel();
+            player.sendMessage(new Messaging.MessageFormatter().format("game.replay-cancelled"));
+            return;
+        }
+
+        player.sendMessage(new Messaging.MessageFormatter().format("game.replay-countdown"));
+        BukkitTask task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                pendingReplayTasks.remove(uuid);
+                if (player.isOnline() && !pendingEndActions.contains(uuid)) {
+                    handleEndingItemClick(player, true);
+                }
+            }
+        }.runTaskLater(SkyWarsReloaded.get(), 60L);
+        pendingReplayTasks.put(uuid, task);
+    }
+
+    private void cancelPendingReplay(final UUID uuid) {
+        BukkitTask pending = pendingReplayTasks.remove(uuid);
+        if (pending != null) pending.cancel();
+    }
+
     private void handleEndingItemClick(final Player player, final boolean playAgain) {
         final UUID uuid = player.getUniqueId();
+        cancelPendingReplay(uuid);
         if (!pendingEndActions.add(uuid)) return;
         new BukkitRunnable() {
             @Override
@@ -455,7 +496,7 @@ public class PlayerInteractListener implements Listener {
             if (clickedItem == null && event.getClick() == ClickType.NUMBER_KEY) {
                 clickedItem = event.getWhoClicked().getInventory().getItem(event.getHotbarButton());
             }
-            if (gMap == null && isPlayAgainItem(clickedItem)) {
+            if (gMap == null && isEndingItem(clickedItem)) {
                 gMap = MatchManager.get().getEliminatedMap((Player) event.getWhoClicked());
             }
             if (gMap == null) {
@@ -480,22 +521,32 @@ public class PlayerInteractListener implements Listener {
             } else {
                 if (gMap.getMatchState() == MatchState.PLAYING
                         && gMap.isEliminatedPlayer(event.getWhoClicked().getUniqueId())
-                        && isPlayAgainItem(clickedItem)) {
+                        && isEndingItem(clickedItem)) {
                     event.setCancelled(true);
+                    Player player = (Player) event.getWhoClicked();
                     if (event.getClick() == ClickType.RIGHT) {
-                        handleEndingItemClick((Player) event.getWhoClicked(), true);
+                        handleEndingItemClick(player, isPlayAgainItem(clickedItem));
+                    } else if (event.getClick() == ClickType.LEFT) {
+                        if (isPlayAgainItem(clickedItem)) {
+                            toggleInventoryReplay(player);
+                        } else if (isExitItem(clickedItem)) {
+                            handleEndingItemClick(player, false);
+                        }
                     }
                     return;
                 }
                 if (gMap.getMatchState() == MatchState.ENDING) {
                     event.setCancelled(true);
                     Player player = (Player) event.getWhoClicked();
-                    if (event.getClick() == ClickType.RIGHT) {
-                        if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("playAgainItem"))) {
+                    if (clickedItem != null && isPlayAgainItem(clickedItem)) {
+                        if (event.getClick() == ClickType.RIGHT) {
                             handleEndingItemClick(player, true);
-                        } else if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("exitGameItem"))) {
-                            handleEndingItemClick(player, false);
+                        } else if (event.getClick() == ClickType.LEFT) {
+                            toggleInventoryReplay(player);
                         }
+                    } else if (clickedItem != null && isExitItem(clickedItem)
+                            && (event.getClick() == ClickType.RIGHT || event.getClick() == ClickType.LEFT)) {
+                        handleEndingItemClick(player, false);
                     }
                     return;
                 }
@@ -509,11 +560,18 @@ public class PlayerInteractListener implements Listener {
 
     @EventHandler
     public void onPlayerDropItem(final PlayerDropItemEvent event) {
-        final GameMap gameMap = MatchManager.get().getPlayerMap(event.getPlayer());
+        final Player player = event.getPlayer();
+        GameMap gameMap = MatchManager.get().getPlayerMap(player);
+        if (gameMap == null && isEndingItem(event.getItemDrop().getItemStack())) {
+            gameMap = MatchManager.get().getEliminatedMap(player);
+        }
         if (gameMap == null) {
             return;
         }
-        if (gameMap.getMatchState() == MatchState.WAITINGSTART || gameMap.getMatchState() == MatchState.ENDING || gameMap.getMatchState().equals(MatchState.WAITINGLOBBY)) {
+        if (isEndingItem(event.getItemDrop().getItemStack())
+                || gameMap.getMatchState() == MatchState.WAITINGSTART
+                || gameMap.getMatchState() == MatchState.ENDING
+                || gameMap.getMatchState().equals(MatchState.WAITINGLOBBY)) {
             event.setCancelled(true);
         }
     }

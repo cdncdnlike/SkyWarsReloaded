@@ -10,17 +10,22 @@ import com.walrusone.skywarsreloaded.menus.gameoptions.objects.CoordLoc;
 import com.walrusone.skywarsreloaded.utilities.Util;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitRunnable;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /** Handles deaths and custom void rescue logic.
  * @author Codex
@@ -29,18 +34,48 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
     public PlayerDeathListener() {
     }
 
+    /**
+     * Golden axes must lose durability when they are used, including when an
+     * enchantment such as Unbreaking would otherwise make the calculated item
+     * damage zero. Handling the item-damage event is more reliable than
+     * inspecting the stack one tick after an attack because the vanilla server
+     * may already have changed the durability by then.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void damageGoldenAxe(PlayerItemDamageEvent event) {
+        ItemStack item = event.getItem();
+        if (!isGoldenAxe(item) || item.getType().getMaxDurability() <= 0) return;
+        if (event.getDamage() < 1) {
+            event.setDamage(1);
+        }
+    }
+    private boolean isGoldenAxe(ItemStack item) {
+        String type = item.getType().name();
+        return "GOLD_AXE".equals(type) || "GOLDEN_AXE".equals(type);
+    }
+
+    /**
+     * Some server versions do not fire PlayerItemDamageEvent when Unbreaking
+     * reduces the calculated damage to zero. Keep a one-tick fallback so a
+     * golden axe still loses one durability for every successful hit.
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void damageGoldenAxe(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof Player) || !(event.getEntity() instanceof org.bukkit.entity.LivingEntity)) return;
+    public void fallbackGoldenAxeDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getDamager() instanceof Player)
+                || !(event.getEntity() instanceof org.bukkit.entity.LivingEntity)) return;
         final Player attacker = (Player) event.getDamager();
         final ItemStack held = attacker.getInventory().getItemInHand();
         if (held == null || !isGoldenAxe(held) || held.getType().getMaxDurability() <= 0) return;
         final short durabilityBefore = held.getDurability();
+        final int amountBefore = held.getAmount();
+        final Map<Enchantment, Integer> enchantmentsBefore = new HashMap<>(held.getEnchantments());
         new BukkitRunnable() {
             @Override
             public void run() {
                 ItemStack current = attacker.getInventory().getItemInHand();
-                if (current == null || !isGoldenAxe(current) || current.getAmount() != held.getAmount()
+                if (current == null || !isGoldenAxe(current)
+                        || current.getAmount() != amountBefore
+                        || !current.getEnchantments().equals(enchantmentsBefore)
                         || current.getDurability() != durabilityBefore) return;
                 short next = (short) (durabilityBefore + 1);
                 if (next >= current.getType().getMaxDurability()) {
@@ -51,12 +86,6 @@ public class PlayerDeathListener implements org.bukkit.event.Listener {
             }
         }.runTask(SkyWarsReloaded.get());
     }
-
-    private boolean isGoldenAxe(ItemStack item) {
-        String type = item.getType().name();
-        return "GOLD_AXE".equals(type) || "GOLDEN_AXE".equals(type);
-    }
-
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = false)
     public void rescueFromVoidWithTotem(EntityDamageEvent e) {
         if (e.isCancelled() || e.getCause() != EntityDamageEvent.DamageCause.VOID

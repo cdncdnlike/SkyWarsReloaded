@@ -180,6 +180,8 @@ game:
   broadcast-win: '&a{player1} won a SkyWars Match on the map {map}'
   won: '&aYou won a SkyWars game on the map {map}'
   lost: '&cYou lost a SkyWars game on the map {map}'
+  replay-countdown: '&c将在3秒后重新匹配游戏,再次点击取消...'
+  replay-cancelled: '&a已取消匹配!'
   left-the-game: '&c{player} left the game!'
   waitstart-left-the-game: '&7[&c-&7] &b{player} &7({playercount}/{maxplayers})'
   waitstart-joined-the-game: '&7[&a+&7] &b{player} &7({playercount}/{maxplayers})'
