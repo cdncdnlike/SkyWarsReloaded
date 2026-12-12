@@ -119,9 +119,26 @@ public class PlayerManager {
                     playerData.restoreToBeforeGameState(removeReason != PlayerRemoveReason.DEATH, shouldSendToLobby);
                 }
             }
+            if (removeReason == PlayerRemoveReason.DEATH && gameMap.isEliminatedPlayer(pUuid)) {
+                givePlayAgainItemAfterDeath(playerRemoved, gameMap);
+            }
         } else {
             SkyWarsReloaded.get().getLogger().warning("PlayerManager::removePlayer Attempted to remove player but player is not in a game map!");
         }
+    }
+
+    private void givePlayAgainItemAfterDeath(final Player player, final GameMap gameMap) {
+        new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!player.isOnline() || (gameMap.getMatchState() != MatchState.PLAYING
+                        && gameMap.getMatchState() != MatchState.ENDING)) return;
+                GameMap currentMap = matchManager.getPlayerMap(player);
+                if (currentMap != null && currentMap != gameMap) return;
+                player.getInventory().setItem(4, SkyWarsReloaded.getIM().getItem("playAgainItem"));
+                player.updateInventory();
+            }
+        }.runTaskLater(SkyWarsReloaded.get(), 1L);
     }
 
     /**
@@ -321,6 +338,12 @@ public class PlayerManager {
             }
         }
         Bukkit.getPluginManager().callEvent(new SkyWarsLeaveEvent(playerRemoved, gameMap));
+
+        // Preserve eliminated players for post-game controls even when spectator mode
+        // is disabled and their PlayerCard is reset before the match ends.
+        if (removeReason.equals(PlayerRemoveReason.DEATH)) {
+            gameMap.addEliminatedPlayer(pUuid);
+        }
 
         // ---------------- GAME MAP UPDATES -----------------
         gameMap.removePlayer(pUuid);

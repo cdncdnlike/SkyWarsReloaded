@@ -724,11 +724,26 @@ public class MatchManager {
         if (gameMap.getMatchState() != MatchState.OFFLINE) {
             int exitSlot = SkyWarsReloaded.getCfg().getExitPos();
             if (exitSlot < 0 || exitSlot > 8 || exitSlot == 4) exitSlot = 8;
+            final int endingExitSlot = exitSlot;
+            Set<UUID> endingPlayerIds = new HashSet<>();
             for (Player player : gameMap.getAllPlayers()) {
                 if (player == null || !player.isOnline()) continue;
-                player.getInventory().setItem(4, SkyWarsReloaded.getIM().getItem("playAgainItem"));
-                player.getInventory().setItem(exitSlot, SkyWarsReloaded.getIM().getItem("exitGameItem"));
-                player.updateInventory();
+                endingPlayerIds.add(player.getUniqueId());
+                giveEndGameItems(player, exitSlot);
+            }
+            for (UUID uuid : gameMap.getEliminatedPlayers()) {
+                if (endingPlayerIds.contains(uuid)) continue;
+                final Player eliminatedPlayer = Bukkit.getPlayer(uuid);
+                if (eliminatedPlayer == null || !eliminatedPlayer.isOnline()) continue;
+                new BukkitRunnable() {
+                    @Override
+                    public void run() {
+                        if (!eliminatedPlayer.isOnline() || gameMap.getMatchState() != MatchState.ENDING) return;
+                        GameMap currentMap = MatchManager.this.getPlayerMap(eliminatedPlayer);
+                        if (currentMap != null && currentMap != gameMap) return;
+                        giveEndGameItems(eliminatedPlayer, endingExitSlot);
+                    }
+                }.runTaskLater(SkyWarsReloaded.get(), 1L);
             }
             gameMap.setMatchState(MatchState.ENDING);
             gameMap.getGameBoard().updateScoreboard();
@@ -739,6 +754,12 @@ public class MatchManager {
             }
         }
         this.endGame(gameMap);
+    }
+
+    private void giveEndGameItems(Player player, int exitSlot) {
+        player.getInventory().setItem(4, SkyWarsReloaded.getIM().getItem("playAgainItem"));
+        player.getInventory().setItem(exitSlot, SkyWarsReloaded.getIM().getItem("exitGameItem"));
+        player.updateInventory();
     }
 
     private void endGame(final GameMap gameMap) {
@@ -833,6 +854,19 @@ public class MatchManager {
         if (player != null) {
             for (final GameMap gameMap : SkyWarsReloaded.getGameMapMgr().getMapsCopy()) {
                 if (gameMap.getAllPlayers().contains(player)) return gameMap;
+            }
+        }
+        return null;
+    }
+
+    public GameMap getEliminatedMap(final Player player) {
+        if (player == null) return null;
+        UUID uuid = player.getUniqueId();
+        for (GameMap gameMap : SkyWarsReloaded.getGameMapMgr().getMapsCopy()) {
+            MatchState state = gameMap.getMatchState();
+            if ((state == MatchState.PLAYING || state == MatchState.ENDING)
+                    && gameMap.isEliminatedPlayer(uuid)) {
+                return gameMap;
             }
         }
         return null;

@@ -72,6 +72,7 @@ public class GameMap {
     private final ArrayList<TeamCard> teamCards;
     private ArrayList<UUID> waitingPlayers = Lists.newArrayList();
     private final ArrayList<UUID> spectators = new ArrayList<>();
+    private final Set<UUID> eliminatedPlayers = new HashSet<>();
     private final List<String> winners = new ArrayList<>();
     private final HashMap<Player, Integer> playerKills = new HashMap<>();
     private final ArrayList<String> deathMatchWaiters = new ArrayList<>();
@@ -1184,6 +1185,7 @@ public class GameMap {
         deathMatchWaiters.clear();
         waitingPlayers.clear();
         spectators.clear();
+        eliminatedPlayers.clear();
         playerKills.clear();
         if (SkyWarsReloaded.getCfg().kitVotingEnabled()) {
             kitVoteOption.restore();
@@ -1432,6 +1434,18 @@ public class GameMap {
 
     public ArrayList<UUID> getSpectators() {
         return spectators;
+    }
+
+    public void addEliminatedPlayer(UUID uuid) {
+        if (uuid != null) eliminatedPlayers.add(uuid);
+    }
+
+    public Set<UUID> getEliminatedPlayers() {
+        return Collections.unmodifiableSet(eliminatedPlayers);
+    }
+
+    public boolean isEliminatedPlayer(UUID uuid) {
+        return uuid != null && eliminatedPlayers.contains(uuid);
     }
 
     public boolean isThunder() {

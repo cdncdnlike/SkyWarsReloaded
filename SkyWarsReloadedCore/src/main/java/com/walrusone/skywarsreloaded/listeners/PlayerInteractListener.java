@@ -110,7 +110,10 @@ public class PlayerInteractListener implements Listener {
         InventoryView v = player.getOpenInventory();
         if (v != null && v.getTopInventory() != null && v.getTopInventory().getType() != InventoryType.CRAFTING) return;
 
-        final GameMap gameMap = MatchManager.get().getPlayerMap(player);
+        GameMap gameMap = MatchManager.get().getPlayerMap(player);
+        if (gameMap == null && isPlayAgainItem(event.getItem())) {
+            gameMap = MatchManager.get().getEliminatedMap(player);
+        }
         if (gameMap == null) {
             if (Util.get().isSpawnWorld(player.getWorld())) {
                 if (SkyWarsReloaded.getCfg().protectLobby()) {
@@ -262,6 +265,15 @@ public class PlayerInteractListener implements Listener {
                 }
             }
         } else {
+            if (gameMap.getMatchState() == MatchState.PLAYING
+                    && gameMap.isEliminatedPlayer(player.getUniqueId())
+                    && isPlayAgainItem(event.getItem())) {
+                event.setCancelled(true);
+                if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
+                    handleEndingItemClick(player, true);
+                }
+                return;
+            }
             if (gameMap.getMatchState() == MatchState.ENDING) {
                 event.setCancelled(true);
                 ItemStack clickedItem = event.getItem();
@@ -366,6 +378,11 @@ public class PlayerInteractListener implements Listener {
         }
     }
 
+    private boolean isPlayAgainItem(ItemStack item) {
+        ItemStack playAgain = SkyWarsReloaded.getIM().getItem("playAgainItem");
+        return item != null && playAgain != null && item.isSimilar(playAgain);
+    }
+
     private void handleEndingItemClick(final Player player, final boolean playAgain) {
         final UUID uuid = player.getUniqueId();
         if (!pendingEndActions.add(uuid)) return;
@@ -376,8 +393,10 @@ public class PlayerInteractListener implements Listener {
                     if (!player.isOnline()) return;
                     PlayerData playerData = PlayerData.getPlayerData(uuid);
                     if (playAgain) {
-                        SkyWarsReloaded.get().getPlayerManager().removePlayer(
-                                player, PlayerRemoveReason.PLAYER_QUIT_GAME, null, false, false);
+                        if (MatchManager.get().getPlayerMap(player) != null) {
+                            SkyWarsReloaded.get().getPlayerManager().removePlayer(
+                                    player, PlayerRemoveReason.PLAYER_QUIT_GAME, null, false, false);
+                        }
                         if (MatchManager.get().joinGame(player, GameType.ALL) == null) {
                             if (playerData != null) {
                                 playerData.sendToLobbyNow();
@@ -386,9 +405,15 @@ public class PlayerInteractListener implements Listener {
                             }
                             player.sendMessage(new Messaging.MessageFormatter().format("error.could-not-join"));
                         }
-                    } else {
+                    } else if (MatchManager.get().getPlayerMap(player) != null) {
                         SkyWarsReloaded.get().getPlayerManager().removePlayer(
                                 player, PlayerRemoveReason.PLAYER_QUIT_GAME, null, true);
+                    } else if (playerData != null) {
+                        playerData.sendToLobbyNow();
+                    } else if (SkyWarsReloaded.getCfg().bungeeMode()) {
+                        SkyWarsReloaded.get().sendBungeeMsg(player, "Connect", SkyWarsReloaded.getCfg().getBungeeLobby());
+                    } else if (SkyWarsReloaded.getCfg().getSpawn() != null) {
+                        player.teleport(SkyWarsReloaded.getCfg().getSpawn());
                     }
                 } finally {
                     pendingEndActions.remove(uuid);
@@ -426,6 +451,13 @@ public class PlayerInteractListener implements Listener {
     public void onInventoryClick(final InventoryClickEvent event) {
         if (event.getWhoClicked() instanceof Player) {
             GameMap gMap = MatchManager.get().getPlayerMap((Player) event.getWhoClicked());
+            ItemStack clickedItem = event.getCurrentItem();
+            if (clickedItem == null && event.getClick() == ClickType.NUMBER_KEY) {
+                clickedItem = event.getWhoClicked().getInventory().getItem(event.getHotbarButton());
+            }
+            if (gMap == null && isPlayAgainItem(clickedItem)) {
+                gMap = MatchManager.get().getEliminatedMap((Player) event.getWhoClicked());
+            }
             if (gMap == null) {
                 ItemStack item;
                 ItemStack item2;
@@ -446,9 +478,17 @@ public class PlayerInteractListener implements Listener {
                     event.setCancelled(true);
                 }
             } else {
+                if (gMap.getMatchState() == MatchState.PLAYING
+                        && gMap.isEliminatedPlayer(event.getWhoClicked().getUniqueId())
+                        && isPlayAgainItem(clickedItem)) {
+                    event.setCancelled(true);
+                    if (event.getClick() == ClickType.RIGHT) {
+                        handleEndingItemClick((Player) event.getWhoClicked(), true);
+                    }
+                    return;
+                }
                 if (gMap.getMatchState() == MatchState.ENDING) {
                     event.setCancelled(true);
-                    ItemStack clickedItem = event.getCurrentItem();
                     Player player = (Player) event.getWhoClicked();
                     if (event.getClick() == ClickType.RIGHT) {
                         if (clickedItem != null && clickedItem.isSimilar(SkyWarsReloaded.getIM().getItem("playAgainItem"))) {
